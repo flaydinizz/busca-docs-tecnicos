@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Busca em documentos técnicos</title>
+<style>
+:root{
+  --bg:#f5f4ee; --surface:#fffefa; --ink:#2b2a26; --muted:#7a766b; --line:#e0ddd0;
+  --user:#e9e6d9; --accent:#4d6b3c; --accent-ink:#fff; --focus:#4d6b3c;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --serif:ui-serif,Georgia,"Times New Roman",serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#262622; --surface:#30302b; --ink:#ece9de; --muted:#9a968a; --line:#42413a;
+        --user:#3a3933; --accent:#8fb27a; --accent-ink:#1d2418; --focus:#8fb27a;}
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);display:flex;flex-direction:column}
+button,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+header h1{font:600 15px var(--sans);margin:0;flex:1}
+#status{font-size:13px;color:var(--muted)}
+.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}
+.ghost:hover{background:var(--user)}
+main{flex:1;overflow-y:auto;padding:24px 20px 8px}
+.col{max-width:740px;margin:0 auto}
+.empty{padding-top:12vh}
+.empty h2{font:400 30px/1.25 var(--serif);margin:0 0 8px}
+.empty p{color:var(--muted);margin:0 0 24px;max-width:52ch;line-height:1.5}
+.ex{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.ex button{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;text-align:left}
+.ex button:hover{border-color:var(--accent)}
+.msg{margin:0 0 28px}
+.user{display:flex;justify-content:flex-end}
+.user div{background:var(--user);padding:10px 16px;border-radius:16px;max-width:85%;line-height:1.5;white-space:pre-wrap}
+.ai .body{font:17px/1.65 var(--serif);max-width:68ch}
+.ai .body p{margin:0 0 .8em}
+.ai .body ul{margin:0 0 .8em;padding-left:1.3em}
+.ai .body code{font:14px ui-monospace,Consolas,monospace;background:var(--user);padding:1px 5px;border-radius:4px}
+.cite{font:600 12px var(--sans);background:none;border:1px solid var(--accent);color:var(--accent);
+  border-radius:6px;padding:0 5px;margin:0 1px;cursor:pointer;vertical-align:1px}
+.cite:hover{background:var(--accent);color:var(--accent-ink)}
+.err{color:#b3402a;font-size:14px;margin-top:8px}
+.wait{color:var(--muted);font-size:14px}
+.src{margin-top:12px}
+.src summary{cursor:pointer;font-size:14px;color:var(--muted);padding:4px 0}
+.card{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px 14px;margin:8px 0;transition:border-color .2s}
+.card.hl{border-color:var(--accent)}
+.card h3{font:600 14px/1.35 var(--sans);margin:0 0 2px}
+.card .meta{font-size:13px;color:var(--muted);margin-bottom:6px}
+.card .txt{font:14px/1.55 var(--serif);max-height:6.2em;overflow:hidden;position:relative}
+.card.open .txt{max-height:none}
+.card .row{display:flex;gap:14px;margin-top:8px;font-size:13px}
+.card a,.card .more{color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+footer{padding:8px 20px 18px}
+.box{max-width:740px;margin:0 auto;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px 12px 8px}
+.box:focus-within{border-color:var(--accent)}
+textarea{width:100%;border:0;background:none;resize:none;outline:none;line-height:1.5;max-height:200px;padding:4px 4px}
+.tools{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.tools label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.tools select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px 6px}
+.tools .sp{flex:1}
+#send{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:7px 16px;cursor:pointer;font-weight:600}
+#send:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Busca em documentos técnicos</h1>
+  <span id="status"></span>
+  <button class="ghost" id="new">Nova conversa</button>
+</header>
+
+<main id="main"><div class="col" id="chat"></div></main>
+
+<footer>
+  <div class="box">
+    <textarea id="q" rows="1" placeholder="Pergunte algo sobre os documentos…" aria-label="Pergunta"></textarea>
+    <div class="tools">
+      <select id="kind" aria-label="Tipo de documento"><option value="">Todos os tipos</option></select>
+      <label><input type="checkbox" id="onlysrc"> Só mostrar trechos</label>
+      <span class="sp"></span>
+      <button id="send">Enviar</button>
+    </div>
+  </div>
+</footer>
+
+<script>
+const $ = s => document.querySelector(s);
+const chat = $('#chat'), main = $('#main'), q = $('#q'), send = $('#send');
+let ctrl = null;
+
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function md(text){
+  const lines = esc(text).split('\n'); let html = '', list = false;
+  for (const l of lines){
+    const li = l.match(/^\s*[-*]\s+(.*)/);
+    if (li){ if(!list){html+='<ul>';list=true} html += '<li>'+inline(li[1])+'</li>'; continue; }
+    if (list){html+='</ul>';list=false}
+    if (l.trim()) html += '<p>'+inline(l)+'</p>';
+  }
+  return html + (list?'</ul>':'');
+}
+function inline(s){
+  return s.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/`(.+?)`/g,'<code>$1</code>')
+          .replace(/\[(\d+)\]/g,'<button class="cite" data-n="$1" aria-label="Ir para a fonte $1">$1</button>');
+}
+
+function showEmpty(){
+  chat.innerHTML = `<div class="empty">
+    <h2>O que você quer encontrar nos documentos?</h2>
+    <p>Escreva a pergunta do jeito que falaria. A resposta vem com o arquivo e a página de onde saiu cada informação.</p>
+    <div class="ex">
+      <button>Quais cultivares de mandioca foram avaliadas em solos arenosos?</button>
+      <button>O que os trabalhos dizem sobre assistência técnica para agricultura familiar?</button>
+    </div></div>`;
+  chat.querySelectorAll('.ex button').forEach(b => b.onclick = () => { q.value = b.textContent; ask(); });
+}
+
+function add(cls, inner){
+  chat.querySelector('.empty')?.remove();
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = inner;
+  chat.appendChild(d); main.scrollTop = main.scrollHeight; return d;
+}
+
+function renderSources(box, items){
+  if (!items.length){ box.innerHTML = ''; return; }
+  box.innerHTML = `<details class="src" open><summary>${items.length} trecho(s) encontrado(s)</summary>` +
+    items.map(r => `<div class="card" id="s${box.dataset.id}-${r.n}">
+      <h3>[${r.n}] ${esc(r.title)}</h3>
+      <div class="meta">Página ${r.page}${r.kind ? ' · ' + esc(r.kind) : ''}</div>
+      <div class="txt">${esc(r.text)}</div>
+      <div class="row"><a href="/api/pdf/${r.doc_id}#page=${r.page}" target="_blank" rel="noopener">Abrir PDF na página ${r.page}</a>
+      <button class="more">Ler trecho completo</button></div></div>`).join('') + '</details>';
+  box.querySelectorAll('.more').forEach(b => b.onclick = () => {
+    const c = b.closest('.card'); c.classList.toggle('open');
+    b.textContent = c.classList.contains('open') ? 'Recolher' : 'Ler trecho completo';
+  });
+}
+
+let uid = 0;
+async function ask(){
+  const text = q.value.trim(); if (!text || ctrl) return;
+  q.value = ''; grow();
+  add('user', `<div>${esc(text)}</div>`);
+  const id = ++uid;
+  const a = add('ai', `<div class="body"><span class="wait">Buscando nos documentos…</span></div><div class="srcbox" data-id="${id}"></div>`);
+  const body = a.querySelector('.body'), srcbox = a.querySelector('.srcbox');
+  const only = $('#onlysrc').checked;
+  ctrl = new AbortController(); send.textContent = 'Parar';
+  let answer = '';
+  try{
+    const res = await fetch(only ? '/api/search' : '/api/ask', {
+      method:'POST', headers:{'Content-Type':'application/json'}, signal: ctrl.signal,
+      body: JSON.stringify({query:text, kind: $('#kind').value || null})
+    });
+    if (!res.ok) throw new Error('Servidor respondeu ' + res.status);
+    if (only){
+      const d = await res.json(); body.innerHTML = '';
+      if (!d.results.length) body.innerHTML = '<p>Nenhum trecho encontrado para essa pergunta.</p>';
+      renderSources(srcbox, d.results);
+    } else {
+      const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '';
+      for(;;){
+        const {done, value} = await reader.read(); if (done) break;
+        buf += dec.decode(value, {stream:true});
+        let i; while ((i = buf.indexOf('\n\n')) >= 0){
+          const raw = buf.slice(0,i); buf = buf.slice(i+2);
+          const ev = raw.match(/^event: (.*)/)?.[1], data = JSON.parse(raw.match(/\ndata: (.*)/)[1]);
+          if (ev === 'sources'){ renderSources(srcbox, data); if (data.length) body.innerHTML = '<span class="wait">Escrevendo a resposta…</span>'; }
+          else if (ev === 'token'){ answer += data; body.innerHTML = md(answer); }
+          else if (ev === 'error'){ body.insertAdjacentHTML('beforeend', `<div class="err">${esc(data)}</div>`); }
+          main.scrollTop = main.scrollHeight;
+        }
+      }
+    }
+  } catch(e){
+    if (e.name !== 'AbortError') body.innerHTML = `<div class="err">Não foi possível buscar: ${esc(e.message)}</div>`;
+    else if (!answer) body.innerHTML = '<span class="wait">Busca interrompida.</span>';
+  } finally { ctrl = null; send.textContent = 'Enviar'; q.focus(); }
+}
+
+chat.addEventListener('click', e => {
+  const c = e.target.closest('.cite'); if (!c) return;
+  const box = c.closest('.msg').querySelector('.srcbox'), card = box.querySelector(`#s${box.dataset.id}-${c.dataset.n}`);
+  if (!card) return; box.querySelector('details').open = true;
+  card.scrollIntoView({behavior:'smooth', block:'center'}); card.classList.add('hl');
+  setTimeout(() => card.classList.remove('hl'), 1600);
+});
+
+function grow(){ q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 200) + 'px'; }
+q.addEventListener('input', grow);
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); ask(); } });
+send.onclick = () => ctrl ? ctrl.abort() : ask();
+$('#new').onclick = () => { ctrl?.abort(); showEmpty(); q.focus(); };
+
+async function loadStats(){
+  try{
+    const s = await (await fetch('/api/stats')).json();
+    const done = s.status.done || 0, pend = (s.status.pending||0) + (s.status.processing||0), err = s.status.error || 0;
+    $('#status').textContent = `${done} documento(s) indexado(s)` + (pend ? `, ${pend} na fila` : '') + (err ? `, ${err} com erro` : '');
+    $('#kind').innerHTML = '<option value="">Todos os tipos</option>' + s.kinds.map(k => `<option>${esc(k)}</option>`).join('');
+  } catch { $('#status').textContent = 'Servidor indisponível'; }
+}
+showEmpty(); loadStats(); setInterval(loadStats, 30000);
+</script>
+</body>
+</html>
